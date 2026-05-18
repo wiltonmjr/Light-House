@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/x-icon" th:href="@{/favicon.ico}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LightHouse — Controle de Ambientes</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap"
+        rel="stylesheet" />
+    <link rel="stylesheet" th:href="@{/style.css}" />
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">
+            <div class="logo-icon"></div>
+            <div class="logo-text">LIGHT<span>HOUSE</span></div>
+        </div>
+
+        <div class="header-right">
+            <div class="status-badge">
+                <div class="status-dot"></div>
+                SISTEMA ONLINE
+            </div>
+            <button class="all-toggle on" onclick="allOn()"> LIGAR TUDO</button>
+            <button class="all-toggle off" onclick="allOff()">APAGAR TUDO</button>
+        </div>
+    </header>
+
+    <main>
+        <div class="stats-bar">
+            <div class="stat-block lit">
+                <div class="stat-label">iluminados</div>
+                <div class="stat-value" id="count-on">0</div>
+            </div>
+            <div class="stat-block dark">
+                <div class="stat-label">apagados</div>
+                <div class="stat-value" id="count-off">0</div>
+            </div>
+            <div class="stat-block total">
+                <div class="stat-label">ambientes</div>
+                <div class="stat-value" id="count-total">0</div>
+            </div>
+        </div>
+
+        <div class="section-header">
+            <div class="section-title">Ambientes cadastrados</div>
+            <div class="section-count">Quartos <span>&amp; Ambientes</span></div>
+        </div>
+
+        <div class="rooms-grid" id="rooms-grid">
+            <div class="loading">carregando ambientes...</div>
+        </div>
+    </main>
+
+    <div id="toast"></div>
+
+    <script>
+        const API = '/api/quartos';
+        let rooms = [];
+
+        const icons = {
+            cozinha: '', quarto: '', sala: '',
+            banheiro: '', escritório: '', garagem: '',
+            jardim: '', varanda: ''
+        };
+
+        function getIcon(name) {
+            return icons[name.toLowerCase()] || '';
+        }
+
+        async function loadRooms() {
+            try {
+                const res = await fetch(API);
+                const data = await res.json();
+                rooms = data.rooms || [];
+                render();
+            } catch (e) {
+                document.getElementById('rooms-grid').innerHTML =
+                    '<div class="loading">erro ao conectar com a API</div>';
+            }
+        }
+
+        function updateStats() {
+            const on = rooms.filter(r => r.light === 'on').length;
+            const off = rooms.length - on;
+            document.getElementById('count-on').textContent = on;
+            document.getElementById('count-off').textContent = off;
+            document.getElementById('count-total').textContent = rooms.length;
+        }
+
+        function render() {
+            updateStats();
+            const grid = document.getElementById('rooms-grid');
+            if (!rooms.length) {
+                grid.innerHTML = '<div class="loading">nenhum ambiente cadastrado</div>';
+                return;
+            }
+            grid.innerHTML = rooms.map((r, i) => `
+            <div class="room-card ${r.light === 'on' ? 'on' : 'off'}"
+                 style="animation-delay:${i * 0.07}s"
+                 onclick="toggle(${i})">
+                <div class="card-glow"></div>
+                <div class="card-top">
+                    <div class="room-icon">${getIcon(r.room)}</div>
+                    <div class="room-status-badge">${r.light === 'on' ? 'ILUMINADO' : 'APAGADO'}</div>
+                </div>
+                <div class="room-name">${r.room}</div>
+                <div class="room-detail">${r.status || '—'}</div>
+                <div class="card-footer">
+                    <span class="toggle-label">${r.light === 'on' ? 'Ligado' : 'Desligado'}</span>
+                    <div class="toggle-switch ${r.light === 'on' ? 'active' : ''}"></div>
+                </div>
+            </div>
+        `).join('');
+        }
+
+        async function toggle(index) {
+            const room = rooms[index];
+            const id = index + 1;
+            const URL = `${API}/${id}/toggle`;
+            try {
+                await fetch(URL, { method: 'POST' });
+                loadRooms();
+            } catch {
+                rooms[index] = room;
+                render();
+                showToast('Erro ao atualizar — verifique a API');
+            }
+        }
+        async function allOn() {
+            rooms = rooms.map(r => ({ ...r, light: 'on', status: 'iluminado' }));
+            render();
+            try {
+                await fetch(`${API}/all/on`, { method: 'POST' });
+                showToast('Todas as luzes ligadas');
+            } catch {
+                showToast('Erro ao atualizar — verifique a API');
+                loadRooms();
+            }
+        }
+
+        async function allOff() {
+            rooms = rooms.map(r => ({ ...r, light: 'off', status: 'apagado' }));
+            render();
+            try {
+                await fetch(`${API}/all/off`, { method: 'POST' });
+                showToast('Todas as luzes apagadas');
+            } catch {
+                showToast('Erro ao atualizar — verifique a API');
+                loadRooms();
+            }
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        loadRooms();
+    </script>
+</body>
+
+</html>
